@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Teleprompter</title>
+<title>Teleprompter PRO</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#090b0e;color:#fafafa;font:15px system-ui;--mint:#75f3c4;accent-color:var(--mint);height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
 header,footer,section,label,button{display:flex;align-items:center;gap:12px}
@@ -28,8 +28,8 @@ dialog section{justify-content:flex-end;gap:10px}#count{margin-right:auto}
 @media(max-width:720px){header{gap:6px;padding:10px}strong{font-size:15px}button{padding:10px;font-size:12px}header span,footer small{display:none}section{gap:10px;flex-wrap:wrap}input{width:23vw}footer{padding:12px 6px}.primary{min-width:90px}main:before,main:after{border-width:6px 0 6px 9px}}
 @media(max-height:500px){header,footer{padding:5px 10px;gap:6px}footer small{display:none}button{padding:7px}}
 </style>
-<header><strong><i>❯❯</i>Teleprompter</strong><button id="camera">Câmera</button><button id="last" hidden>Vídeo</button><button id="edit">Editar<span>roteiro</span></button><button id="mirror" aria-pressed="false">Espelhar</button><button id="full" title="Tela cheia" aria-label="Tela cheia">⛶</button></header>
-<main><video id="live" autoplay muted playsinline hidden></video><div id="view"><div id="copy"></div></div></main>
+<header><strong><i>❯❯</i>Teleprompter</strong><button id="config">PRO ⚙</button><button id="camera">Câmera</button><button id="last" hidden>Vídeo</button><button id="edit">Editar<span>roteiro</span></button><button id="mirror" aria-pressed="false">Espelhar</button><button id="full" title="Tela cheia" aria-label="Tela cheia">⛶</button></header>
+<div id="badge" hidden></div><main><video id="live" autoplay muted playsinline hidden></video><div id="grid" hidden></div><div id="num" hidden></div><div id="view"><div id="copy"></div></div></main>
 <footer><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Posição">
 <section><button id="reset" title="Voltar ao início" aria-label="Voltar ao início">↺</button><button class="primary" id="play">▶ Iniciar</button>
 <label>Velocidade<output id="rate"></output><input id="speed" type="range" min="5" max="240" value="45"></label>
@@ -74,7 +74,7 @@ $('#edit').onclick=()=>{run(false);area.value=script;area.oninput();modal.showMo
 $('#cancel').onclick=()=>modal.close()
 $('#save').onclick=()=>{script=area.value.trim();copy.textContent=script;try{localStorage.setItem('teleprompter.text',script)}catch{}modal.close();pos=0;layout();run(false)}
 document.onkeydown=e=>{
-if(document.querySelector("dialog[open]")||e.ctrlKey||e.metaKey||e.altKey)return
+if(waiting||document.querySelector("dialog[open]")||e.ctrlKey||e.metaKey||e.altKey)return
 if(e.code==='Space'){e.preventDefault();if(!e.repeat)run(!running)}
 if(e.key==='Home'){e.preventDefault();$('#reset').click()}
 if(['ArrowUp','ArrowDown'].includes(e.key)){e.preventDefault();speed.value=+speed.value+(e.key==='ArrowUp'?5:-5);speed.oninput()}}
@@ -93,27 +93,27 @@ main:before{z-index:2}
 a{color:var(--mint)}
 @media(max-width:720px){header strong{display:none}header{justify-content:space-between}#full{display:none}#tools{font-size:12px}#opacity{width:19vw}#tools button{font-size:12px}footer section{gap:7px}footer label input{width:21vw}}
 </style>
-<div id="tools" hidden><button id="flip">Girar câmera</button><button id="capture">● Gravar</button><label>Opacidade<input type="range" id="opacity" min="10" value="95"></label></div>
-<dialog id="review"><strong>Confira o vídeo</strong><video playsinline controls id="result"></video><section><a id="download">Baixar</a><button id="back">Voltar</button><button id="share" class="primary">Compartilhar</button></section></dialog>
+<div id="tools" hidden><button id="flip">Trocar câmera</button><button id="capture">● Gravar</button><label>Opacidade<input type="range" id="opacity" min="10" value="95"></label></div>
+<dialog id="review"><strong>Confira o vídeo</strong><div id="details"></div><video playsinline controls id="result"></video><section><a id="download">Baixar</a><button id="back">Voltar</button><button id="share" class="primary">Compartilhar</button></section></dialog>
 <script>
 $('main').after($('#tools'));const live=$('#live'),camera=$('#camera'),capture=$('#capture'),flip=$('#flip'),review=$('#review'),result=$('#result'),share=$('#share'),download=$('#download')
 let stream,rec,front=true,timer,file,url,lock
 function closeCamera(){
 if(stream)stream.getTracks().forEach(t=>t.stop())
-stream=null;live.srcObject=null;live.hidden=true;$('#tools').hidden=true
+badge.hidden=grid.hidden=true;track=null;stream=null;live.srcObject=null;live.hidden=true;$('#tools').hidden=true
 $('main').classList.remove('on');camera.textContent='Câmera';copy.style.opacity=1;layout()
 }
 async function openCamera(){
 closeCamera()
 if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return alert('Abra o link HTTPS no Safari atualizado para usar a câmera.')
-camera.disabled=flip.disabled=true
+busy(true)
 try{
-stream=await navigator.mediaDevices.getUserMedia({audio:true,video:{facingMode:{ideal:front?'user':'environment'},width:{ideal:1280},height:{ideal:720}}})
-live.muted=true;live.srcObject=stream;live.hidden=false;live.style.transform=front?'scaleX(-1)':'none'
-await live.play()
-$('main').classList.add('on');camera.textContent='Fechar câmera';$('#tools').hidden=false;$('#opacity').oninput();layout()
+stream=await navigator.mediaDevices.getUserMedia({audio:true,video:{facingMode:{ideal:front?'user':'environment'},width:{ideal:+quality.value},height:{ideal:+quality.value*9/16},frameRate:{ideal:+fps.value}}})
+await best();live.muted=true;live.srcObject=stream;live.hidden=false;live.style.transform=front?'scaleX(-1)':'none'
+await live.play();badge.hidden=false;info()
+$('main').classList.add('on');camera.textContent='Fechar';$('#tools').hidden=false;$('#opacity').oninput();layout()
 }catch(e){closeCamera();alert('Não foi possível abrir a câmera. Permita câmera e microfone no Safari e feche outros apps que estejam usando a câmera. '+e.name)}
-finally{camera.disabled=flip.disabled=false}}
+finally{busy(false)}}
 camera.onclick=()=>stream?closeCamera():openCamera()
 flip.onclick=()=>{front=!front;openCamera()}
 $('#opacity').oninput=()=>copy.style.opacity=$('#opacity').value/100
@@ -121,20 +121,22 @@ function stopRecording(){
 run(false);clearInterval(timer);capture.disabled=true
 if(rec.state!=='inactive')rec.stop()
 }
-capture.onclick=()=>{
-if(rec?.state==='recording')return stopRecording()
+function record(){
 try{
 let chunks=[],start=Date.now()
-rec=new MediaRecorder(stream,MediaRecorder.isTypeSupported('video/mp4')?{mimeType:'video/mp4'}:{})
+failed=false;rec=encoder();rec.onerror=()=>{failed=true}
 rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
 rec.onstop=()=>{
 clearInterval(timer);run(false);lock?.release();lock=null
-camera.disabled=flip.disabled=capture.disabled=$('#edit').disabled=false
+busy(false);capture.disabled=false
 capture.textContent='● Gravar'
 closeCamera()
 if(!chunks.length)return alert('A gravação foi interrompida e não gerou vídeo.')
 let type=(chunks[0].type||rec.mimeType).split(';')[0]
 file=new File(chunks,'Video-'+start+(type.includes('mp4')?'.mp4':'.webm'),{type})
+$('#details').textContent='Verificando arquivo…'
+result.onloadedmetadata=()=>{$('#details').textContent=(failed?'Gravação interrompida · ':'')+'Arquivo · '+dimensions(result.videoWidth,result.videoHeight)+' · '+(file.size/1e6).toFixed(1)+' MB'}
+result.onerror=()=>$('#details').textContent='Prévia indisponível. Baixe e confira o arquivo.'
 if(url)URL.revokeObjectURL(url)
 result.src=download.href=url=URL.createObjectURL(file);download.download=file.name
 share.hidden=!navigator.canShare?.({files:[file]})
@@ -145,11 +147,125 @@ navigator.wakeLock?.request('screen').then(l=>{if(rec.state==='recording')lock=l
 run(true)
 function tick(){let t=Math.floor((Date.now()-start)/1000);capture.textContent='■ Parar '+Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 tick();timer=setInterval(tick,500)
-}catch(e){alert('Não foi possível gravar. '+e.message)}}
+}catch(e){cancelCountdown();alert('Não foi possível gravar. '+e.message)}}
 $('#last').onclick=()=>review.showModal()
 $('#back').onclick=()=>review.close()
 review.onclose=()=>result.pause()
 share.onclick=async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')alert('Use Baixar para salvar o arquivo.')}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&rec?.state==='recording')stopRecording()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&waiting)cancelCountdown();if(document.hidden&&rec?.state==='recording')stopRecording()})
+</script>
+<style>
+#prefs{width:min(440px,94vw);padding:20px}
+#prefs label{align-items:center;margin:14px 0;font-size:15px;grid-template-columns:1fr auto}
+select{background:#272e35;color:white;font-size:16px;padding:9px;border:0;border-radius:9px;max-width:49vw}
+#prefs input{grid-column:2}
+#prefs small{display:block;line-height:1.45}
+#prefs section{margin-top:18px}
+#badge,#details{color:var(--mint);text-align:center;font-size:13px;padding:5px;font-variant-numeric:tabular-nums}
+#badge{background:#101317}
+#live{object-fit:contain}
+#grid{position:absolute;inset:0;margin:auto;pointer-events:none;background:linear-gradient(90deg,transparent calc(100% - 1px),#fffa 0) 0 0/33.333% 100%,linear-gradient(transparent calc(100% - 1px),#fffa 0) 0 0/100% 33.333%}
+#num{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font:bold 94px system-ui;background:#000b;padding:12px 38px;border-radius:28px;z-index:3}
+button:disabled{opacity:.45}
+#config{color:var(--mint);background:#14362e;border-color:#286854}
+#camera{background:var(--mint);color:#09251d}
+@media(max-width:720px){header button{padding:10px 7px}header{gap:3px;padding:8px}#tools{gap:6px}#tools button{padding:10px 8px}}
+@media(orientation:landscape) and (max-height:510px){
+body:has(.on){display:grid;grid-template-columns:1fr 208px;grid-template-rows:auto auto 1fr auto}
+.on{grid-area:1/1/5/2;height:100%}
+body:has(.on) header,body:has(.on) #tools,body:has(.on) footer{flex-wrap:wrap;justify-content:center;gap:4px;padding:4px}
+body:has(.on) header strong,body:has(.on) #full{display:none}
+body:has(.on) button{font-size:12px;padding:7px}
+body:has(.on) section{flex-wrap:wrap;gap:6px}
+body:has(.on) input:not(#seek){width:86px}
+body:has(.on) label{font-size:11px}
+}
+</style>
+<dialog id="prefs"><strong>Teleprompter <i>PRO</i></strong>
+<label>Resolução<select id="quality"><option value="3840">4K UHD</option><option value="1920">1080p</option><option value="1280">720p</option></select></label>
+<label>Quadros/s<select id="fps"><option>24</option><option selected>30</option><option>60</option></select></label>
+<label>Contagem<select id="delay"><option value="0">Sem espera</option><option value="3" selected>3 segundos</option><option value="5">5 segundos</option><option value="10">10 segundos</option></select></label>
+<label>Formato<select id="format"><option value="auto">Automático</option><option value="v">Vertical</option><option value="h">Horizontal</option></select></label>
+<label>Grade de terços<input type="checkbox" id="lines" style="width:20px;height:20px"></label>
+<label hidden id="evrow">Exposição <output id="evval"></output><input type="range" id="ev"></label>
+<small id="evinfo">Ajuste de exposição disponível apenas em câmeras compatíveis.</small>
+<hr style="border:1px solid #30363e">
+<small>Gire o aparelho antes de gravar. A resolução tem prioridade sobre os quadros por segundo. Confira a captura acima da imagem e o arquivo ao terminar. Gravações em 4K usam mais memória. Salve cada tomada antes da próxima.</small>
+<section><button id="apply" class="primary">Aplicar</button></section></dialog>
+<script>
+const prefs=$('#prefs'),quality=$('#quality'),fps=$('#fps'),delay=$('#delay'),format=$('#format'),grid=$('#grid'),badge=$('#badge'),ev=$('#ev'),num=$('#num')
+let previous,waiting=false,track,failed=false
+const key=()=>quality.value+'-'+fps.value
+$('#config').onclick=()=>{previous=key();prefs.showModal()}
+$('#apply').onclick=()=>prefs.close()
+prefs.onclose=()=>{if(stream&&previous!==key())openCamera();else if(stream)info()}
+function dimensions(w,h){return w&&h?w+' × '+h+(Math.max(w,h)>=3840&&Math.min(w,h)>=2160?' · 4K':''):'Resolução indisponível'}
+function info(){
+if(!stream||live.hidden)return
+let s=track.getSettings(),w=live.videoWidth||s.width,h=live.videoHeight||s.height
+let ratio=Math.min(live.clientWidth/w,live.clientHeight/h)
+grid.style.width=w*ratio+'px';grid.style.height=h*ratio+'px';grid.hidden=!$('#lines').checked
+badge.textContent='Captura · '+dimensions(w,h)+(s.frameRate?' · '+Math.round(s.frameRate*10)/10+' fps':'')
+if(s.frameRate&&Math.abs(s.frameRate-fps.value)>1)badge.textContent+=' (pedido '+fps.value+')'
+if(Math.max(w,h)<+quality.value||Math.min(w,h)<+quality.value*9/16)badge.textContent+=' · abaixo do pedido'
+}
+async function best(){
+track=stream.getVideoTracks()[0]
+let cap=track.getCapabilities?.()||{},s=track.getSettings()
+let portrait=s.width<s.height
+for(let width of [3840,1920,1280].filter(x=>x<=+quality.value)){
+let height=width*9/16
+if(Math.max(s.width,s.height)>width)break
+if(cap.width&&Math.max(cap.width.max,cap.height?.max||0)<width)continue
+try{
+await track.applyConstraints({width:{exact:portrait?height:width},height:{exact:portrait?width:height},frameRate:{ideal:+fps.value}})
+break
+}catch{}
+}
+track.onended=()=>{
+if(!stream||!stream.getTracks().includes(track))return
+if(waiting)cancelCountdown()
+if(rec?.state==='recording')stopRecording()
+else if(!capture.disabled)closeCamera()
+}
+let range=cap.exposureCompensation
+$('#evrow').hidden=!(range&&range.max>range.min)
+$('#evinfo').hidden=!$('#evrow').hidden
+if(!$('#evrow').hidden){
+ev.min=range.min;ev.max=range.max;ev.step=range.step||.1;ev.value=track.getSettings().exposureCompensation||0
+$('#evval').value=ev.value+' EV'
+}
+}
+ev.onchange=async()=>{
+try{await track.applyConstraints({...track.getConstraints(),advanced:[{exposureCompensation:+ev.value}]})
+let actual=track.getSettings().exposureCompensation
+if(actual==null||Math.abs(actual-ev.value)>.05)throw Error()
+$('#evval').value=actual.toFixed(1)+' EV';info()
+}catch{$('#evinfo').hidden=false;$('#evinfo').textContent='O navegador não confirmou esse ajuste de exposição.'}}
+live.onresize=info
+new ResizeObserver(()=>{layout();info()}).observe(view)
+function busy(on){for(let id of ['camera','flip','edit','last','config'])$('#'+id).disabled=on}
+function cancelCountdown(){clearTimeout(timer);waiting=false;num.hidden=true;busy(false);capture.textContent='● Gravar';play.disabled=false}
+capture.onclick=()=>{
+if(waiting)return cancelCountdown()
+if(rec?.state==='recording')return stopRecording()
+let orientation=live.videoWidth<live.videoHeight?'v':'h'
+if(format.value!=='auto'&&format.value!==orientation)return alert('Gire o iPhone para o formato escolhido. Se a prévia não girar, reabra a câmera nessa posição.')
+run(false);busy(true);waiting=true;play.disabled=true
+let left=+delay.value
+function step(){
+if(!left){waiting=false;num.hidden=true;play.disabled=false;record();return}
+num.hidden=false;num.textContent=left--;capture.textContent='Cancelar';timer=setTimeout(step,1000)}
+step()
+}
+function encoder(){
+let s=track.getSettings(),pixels=s.width*s.height
+let opts=MediaRecorder.isTypeSupported('video/mp4')?{mimeType:'video/mp4'}:{}
+let videoBitsPerSecond=(pixels>=8000000?55000000:pixels>=2000000?18000000:9000000)*(s.frameRate>40?1.5:1)
+for(let settings of [{...opts,videoBitsPerSecond,audioBitsPerSecond:192000},opts,{}]){
+try{return new MediaRecorder(stream,settings)}catch{}
+}
+throw Error('Formato de gravação indisponível.')
+}
 </script>
 </html>
